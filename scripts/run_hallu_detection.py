@@ -16,7 +16,17 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from hallure_canon import canonical_relations  # noqa: E402
+
 LOGGER = logging.getLogger("hallu_detect")
+
+# Relations are shown to the evaluated model ONLY through
+# hallure_canon.canonical_relations: DDI NON hidden, argument roles derived
+# from the dataset convention, deterministic order. A clean row and a
+# hallucinated row with the same relations render byte-identically
+# (Reviewer 3, R2 Major Comment 1). There is deliberately no option to
+# render stored roles / NON / stored order.
 
 CATEGORIES = ["relation_hallucination", "incompleteness",
               "overgeneration", "context_induced"]
@@ -417,7 +427,13 @@ def render_record(record: Dict[str, Any], with_text: bool,
                   dataset_guidance: str = "", max_text_chars: int = 0,
                   max_context_chars: int = 0, max_entities: int = 0,
                   max_relations: int = 0) -> Tuple[str, Dict[str, bool]]:
-    """Returns (rendered_json_plus_guidance, truncation_flags). Caps default
+    """Returns (rendered_json_plus_guidance, truncation_flags).
+
+    Relations are rendered through hallure_canon.canonical_relations:
+    formatting carries no information about whether the
+    record is clean or constructed (Reviewer 3, R2 Major Comment 1).
+
+    Caps default
     to 0 (uncapped, original behaviour) except entities/relations, which
     keep the original hard [:80] safety net regardless -- --max_entities/
     --max_relations tighten that further when set, they don't loosen it.
@@ -429,7 +445,7 @@ def render_record(record: Dict[str, Any], with_text: bool,
     flags["entities"] = len(ents) > ent_cap
     ents = ents[:ent_cap]
 
-    rels = record.get("relations") or []
+    rels = canonical_relations(record)
     rel_cap = max_relations if max_relations > 0 else 80
     flags["relations"] = len(rels) > rel_cap
     rels = rels[:rel_cap]
@@ -443,11 +459,7 @@ def render_record(record: Dict[str, Any], with_text: bool,
                       "type": e.get("type", ""),
                       "text": e.get("text") or (e.get("surface_forms") or [""])[0]}
                      for e in ents],
-        "relations": [{"label": r.get("label", ""),
-                       "arguments": [{"role": a.get("role", ""),
-                                      "entity_id": str(a.get("entity_id", ""))}
-                                     for a in (r.get("arguments") or [])]}
-                      for r in rels],
+        "relations": rels,
         "context": ctx,
     }
     if with_text:
@@ -932,6 +944,39 @@ def self_test() -> int:
           f"acc_decided={m['decided_only']['accuracy']} "
           f"acc_all={m['all_instances']['accuracy']}")
     print("       (decided-only hides the 30% abstention; all-instances exposes it)")
+
+    print("\n=== render_record: no format leak between classes (R3, R2-C1) ===")
+    _ents = [{"entity_id": "e0", "type": "DRUG", "text": "A"},
+             {"entity_id": "e1", "type": "DRUG", "text": "B"},
+             {"entity_id": "e2", "type": "DRUG", "text": "C"}]
+    _clean = {"dataset": "DDI", "annotation_level": "mention", "text": "t", "context_text": "",
+              "entities": _ents, "relations": [
+                  {"label": "NON", "arguments": [{"role": "", "entity_id": "e1"},
+                                                 {"role": "", "entity_id": "e2"}]},
+                  {"label": "EFFECT", "arguments": [{"role": "", "entity_id": "e0"},
+                                                    {"role": "", "entity_id": "e1"}]}]}
+    _hal = {"dataset": "DDI", "annotation_level": "mention", "text": "t", "context_text": "",
+            "entities": _ents, "relations": [
+                {"relation_id": "H0", "label": "EFFECT", "label_namespace": "DDI",
+                 "polarity": "positive", "argument_types": ["DRUG", "DRUG"],
+                 "arguments": [{"role": "e1", "entity_id": "e0"},
+                               {"role": "e2", "entity_id": "e1"}]}]}
+    r_clean, _ = render_record(_clean, True)
+    r_hal, _ = render_record(_hal, True)
+    ok = r_clean == r_hal and '"NON"' not in r_clean and '"role": ""' not in r_clean
+    fails += not ok
+    print(f"  [{'PASS' if ok else 'FAIL'}] same relations -> byte-identical prompt; "
+          f"no NON; no empty role")
+    _og = dict(_hal, relations=_hal["relations"] + [
+        {"label": "ADVISE", "arguments": [{"role": "e1", "entity_id": "e0"},
+                                          {"role": "e2", "entity_id": "e2"}]}])
+    _og["relations"] = [_og["relations"][0], _og["relations"][1]]
+    r_og, _ = render_record(_og, True)
+    _og_rev = dict(_og, relations=list(reversed(_og["relations"])))
+    ok = r_og == render_record(_og_rev, True)[0]
+    fails += not ok
+    print(f"  [{'PASS' if ok else 'FAIL'}] relation order in the stored record does not "
+          f"change the prompt")
 
     print("\n=== always-yes baseline on an 80/20 split ===")
     res2 = ([{"pred": "true", "gold": True, "source_id": f"s{i}"} for i in range(80)] +
