@@ -177,15 +177,6 @@ python validate_re_hallu.py --import_human_review outputs/validation/human_revie
     --human_validator_name human --output_dir outputs/validation
 ```
 
-## Format normalisation (revision R2)
-
-An earlier public export let the *format* of a record reveal its class: clean rows stored empty argument roles while hallucinated rows stored filled roles, clean DDI rows showed `NON` relations that hallucinated rows never did, the overgeneration relation was always appended last, and 59 LLM-generated DDI context-induced relations stored the later mention first (no gold DDI relation does). All three cues are now removed at two levels:
-
-1. **Prompts.** `run_hallu_detection.py` renders relations only through `hallure_canon.canonical_relations`; `validate_re_hallu.py` compares gold and modified relations in the same canonical view; `generate_re_hallu.py` emits relations in that form.
-2. **Data.** `normalize_release.py` rewrites both files into one storage format (`data/MANIFEST.json` records what changed and the SHA-256 of both the previous export and the corrected files). DDI `NON` annotations are kept in the unified file, because they select overgeneration targets that the source sentence does not support, but are never shown to an evaluated model.
-
-`audit_leakage.py` reproduces the old shortcut under `legacy` (role rule: accuracy/F1 1.000; NON rule: accuracy 0.862, F1 0.914) and confirms its removal under `canonical` (both rules at the class prior). Reports are in `outputs/leakage_audit/`.
-
 ## Construction Statistics
 
 | Category | CHEMPROT | DDI | DCE | BioRED | Total | Yield |
