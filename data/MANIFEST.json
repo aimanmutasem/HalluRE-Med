@@ -1,0 +1,62 @@
+{
+  "purpose": "Format-normalised release (Reviewer 3, R2 Major Comment 1).",
+  "inputs": {
+    "unified": {
+      "path": "unified_RE_benchmark.jsonl",
+      "sha256": "f126cd798404891064f75db077d8335e1f175429c6d577179e0a9d7c666c1f08",
+      "rows": 6401
+    },
+    "hallu": {
+      "path": "re_hallu_benchmark.jsonl",
+      "sha256": "af5f51f6c7e528c8573f4f8948c86b8bb12776636b4067e4c5e51749dd389090",
+      "rows": 17653
+    }
+  },
+  "outputs": {
+    "unified": {
+      "path": "unified_RE_benchmark.jsonl",
+      "sha256": "710d6a9bede3c6f4bc86283b4a0f25775c13299ce63f952992143683a2ee1876"
+    },
+    "hallu": {
+      "path": "re_hallu_benchmark.jsonl",
+      "sha256": "4e8cb2b76531a8a4f63dbb716f150fd86aa62be597c3df6d4e3fa62f3f3a2829"
+    }
+  },
+  "changes": {
+    "unified_arguments_given_roles": 89223,
+    "unified_rows_rewritten_to_canonical_form": 6401,
+    "hallu_rows_rewritten_to_canonical_form": 6793
+  },
+  "format_stats_before": {
+    "unified": {
+      "rows": 6401,
+      "rows_with_any_empty_role": 6401,
+      "rows_with_any_nonempty_role": 0,
+      "rows_with_negative_label": 3077,
+      "rows_in_canonical_relation_order": 5529
+    },
+    "hallu": {
+      "rows": 17653,
+      "rows_with_any_empty_role": 0,
+      "rows_with_any_nonempty_role": 17653,
+      "rows_with_negative_label": 0,
+      "rows_in_canonical_relation_order": 10991
+    }
+  },
+  "format_stats_after": {
+    "unified": {
+      "rows": 6401,
+      "rows_with_any_empty_role": 0,
+      "rows_with_any_nonempty_role": 6401,
+      "rows_with_negative_label": 3077,
+      "rows_in_canonical_relation_order": 6401
+    },
+    "hallu": {
+      "rows": 17653,
+      "rows_with_any_empty_role": 0,
+      "rows_with_any_nonempty_role": 17653,
+      "rows_with_negative_label": 0,
+      "rows_in_canonical_relation_order": 17653
+    }
+  }
+}

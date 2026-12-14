@@ -15,6 +15,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from hallure_canon import canonical_relations  # noqa: E402
+
 LOGGER = logging.getLogger("validate_re_hallu")
 
 CATEGORIES = ["relation_hallucination", "incompleteness", "overgeneration", "context_induced"]
@@ -287,8 +290,18 @@ def positive_relations(row: Dict[str, Any]) -> List[Dict[str, Any]]:
     gold_relations(include_negative=False), so "original" here means exactly
     what the construction pipeline used as gold when building the
     perturbation, not the raw row's full relation list."""
-    neg = NEGATIVE_LABELS.get((row.get("dataset") or "").upper(), set())
-    return [r for r in (row.get("relations") or []) if r.get("label") not in neg]
+    # Canonical view (hallure_canon): NON dropped, roles re-derived from the
+    # dataset convention, deterministic order. Without this, a gold relation
+    # stored with an empty role never matched the same relation stored with
+    # a role in the hallucinated row, so diff_relations reported every
+    # relation as removed+added and the CHANGE_SUMMARY shown to validators
+    # was wrong (R3, R2-C1 follow-up).
+    return canonical_relations(row)
+
+
+def modified_relations(row: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Same canonical view for the hallucinated row."""
+    return canonical_relations(row)
 
 
 def _arg_key(rel: Dict[str, Any]) -> Tuple:
@@ -478,7 +491,7 @@ def render_comparison_record(hallu_row: Dict[str, Any], gold_row: Optional[Dict[
 
     if gold_row is None:
         mod_ctx, flags["context"] = truncate_text(clean_mod.get("context_text", ""), max_context_chars)
-        mod_rels = clean_mod.get("relations") or []
+        mod_rels = modified_relations(clean_mod)
         flags["relations"] = bool(max_relations > 0 and len(mod_rels) > max_relations)
         mod_rels = mod_rels[:max_relations] if max_relations > 0 else mod_rels
         payload = {
@@ -511,7 +524,7 @@ def render_comparison_record(hallu_row: Dict[str, Any], gold_row: Optional[Dict[
         context_block = {"context_text": ctxt}
 
     orig_rels = positive_relations(gold_row)
-    mod_rels = clean_mod.get("relations") or []
+    mod_rels = modified_relations(clean_mod)
     if max_relations > 0:
         flags["relations"] = len(orig_rels) > max_relations or len(mod_rels) > max_relations
         orig_rels = orig_rels[:max_relations]
@@ -746,7 +759,7 @@ def export_for_human_review(sample: Sequence[Dict[str, Any]], output_dir: str, s
                 gold_ctx = (clean_gold.get("context_text") or "").strip()
                 mod_ctx = (clean_mod.get("context_text") or "").strip()
                 orig_rels = positive_relations(gold_row)
-                mod_rels = clean_mod.get("relations") or []
+                mod_rels = modified_relations(clean_mod)
                 diff = diff_relations(orig_rels, mod_rels)
                 writer.writerow([
                     rid, bid, ds, intended, clean_mod.get("text", ""),
@@ -762,7 +775,7 @@ def export_for_human_review(sample: Sequence[Dict[str, Any]], output_dir: str, s
                     rid, bid, ds, intended, clean_mod.get("text", ""),
                     "(source row not found in --unified_jsonl)", clean_mod.get("context_text", ""),
                     _readable_entities(clean_mod.get("entities") or []),
-                    "(unavailable)", format_relation_list(r, clean_mod.get("relations") or []),
+                    "(unavailable)", format_relation_list(r, modified_relations(clean_mod)),
                     "(unavailable -- no gold row to diff against)",
                     "", "", "", "", "",
                 ])

@@ -26,9 +26,12 @@ This repository releases **two benchmarks** and the **code used to build and eva
 | `generate_re_hallu.py` | Builds the HalluRE-Med hallucination benchmark from the unified RE benchmark. Relation hallucination, incompleteness, and overgeneration are deterministic, rule-based transformations of gold relations (no LLM). Context-induced hallucination is generated with an LLM (e.g. Qwen3-14B) via vLLM. |
 | `run_e2e_llm.py` | Runs and scores end-to-end / oracle-entity biomedical RE evaluation on the unified benchmark (`text_only` and `oracle_entities` modes; strict/lenient/both scoring; micro and macro F1; bootstrap CIs; per-density and per-length diagnostics). |
 | `run_hallu_detection.py` | Runs and scores hallucination-detection evaluation on the HalluRE-Med benchmark: binary detection (hallucinated / not-hallucinated / not sure) and four-way category classification, with abstention accounting and label-free calibration baselines (always-yes, always-no, random, stratified random). |
+| `hallure_canon.py` | Shared, class-agnostic view of a record's relations, used by every script that shows relations to a model or a person: DDI `NON` hidden, argument roles re-derived from the dataset convention, deterministic relation order. A clean row and a hallucinated row with the same relations render identically. |
+| `normalize_release.py` | Repairs the released data files so their storage format no longer differs by class (fills empty roles in the unified file; re-emits hallucinated rows in canonical role/order form) and writes `MANIFEST.json` with SHA-256 hashes. |
+| `audit_leakage.py` | Leakage audit for the detection track: renders the exact evaluation prompts and tests whether the class or category can be predicted from format/structure alone (single-cue rules, plus logistic-regression and gradient-boosting probes with source-grouped 5-fold CV). |
 | `validate_re_hallu.py` | Independent semantic validation of the constructed benchmark itself: blind category judgment, semantic-validity and category-agreement metrics, human-review import/export, and inter-validator agreement (Cohen's κ). |
 
-All four scripts are standalone CLIs with a built-in `--self_test` mode that runs on synthetic data (no GPU, no model, no external files needed) to sanity-check the code path.
+The four pipeline scripts (and `hallure_canon.py`) are standalone CLIs with a built-in `--self_test` mode that runs on synthetic data (no GPU, no model, no external files needed) to sanity-check the code path.
 
 ## Requirements
 
@@ -37,6 +40,7 @@ All four scripts are standalone CLIs with a built-in `--self_test` mode that run
 Core (no GPU needed for scoring-only workflows, e.g. `--backend echo` or `--self_test`):
 ```bash
 pip install numpy
+pip install scikit-learn   # only for audit_leakage.py
 ```
 
 For running models locally with vLLM (used by all four scripts as the default `--backend vllm`):
@@ -58,7 +62,8 @@ pip install openai
 ## Data Layout Expected by the Scripts
 
 - `data/unified_RE_benchmark.jsonl` — the unified RE benchmark (one JSON object per source row: text, entities, gold relations, dataset metadata).
-- `data/re_hallu/re_hallu_benchmark.jsonl` — the HalluRE-Med hallucination benchmark produced by `generate_re_hallu.py`.
+- `data/re_hallu_benchmark.jsonl` — the HalluRE-Med hallucination benchmark produced by `generate_re_hallu.py` (paths below use `data/re_hallu/`; point `--hallu_jsonl` at wherever the file is).
+- Both files are included in this repository (`data/`) in their corrected, format-normalised form; see `data/README.md`.
 
 Prompt templates are **not hard-coded** — every script loads them from a `--prompt_dir` so that task instructions stay auditable and separate from code:
 
@@ -128,6 +133,18 @@ python run_hallu_detection.py \
 ```
 `--task {binary, type, both}`; `--prompt_variant {neutral, priority}` (the `priority` variant reproduces the historical hard-coded label-priority prompt as an ablation); `--without_text` runs the without-context condition.
 
+**Per-category caps.** `generate_re_hallu.py` caps each category at a target (`--target_relation_hallucination 5281`, `--target_incompleteness 3087`, `--target_overgeneration 4815`, `--target_context_induced 4470`). Instances are chosen by seeded round-robin over eligible source rows, so every row contributes one instance before any contributes a second. These defaults reproduce the released benchmark exactly (e.g., 4,815 of the 4,902 rows eligible for overgeneration). Set a target to `0` to keep every eligible candidate instead.
+
+### 4b. Audit the detection inputs for format leakage
+```bash
+python audit_leakage.py \
+    --unified_jsonl data/unified_RE_benchmark.jsonl \
+    --hallu_jsonl   data/re_hallu/re_hallu_benchmark.jsonl \
+    --out_dir       outputs/leakage_audit \
+    --render_modes  legacy,canonical
+```
+`canonical` is what `run_hallu_detection.py` sends (it has no other rendering path); `legacy` is a reproduction of the pre-revision prompts that exists only inside `audit_leakage.py`. Requires `scikit-learn` for the classifier probes; the single-cue rules run without it.
+
 ### 5. Independently validate the constructed benchmark
 ```bash
 python validate_re_hallu.py \
@@ -159,6 +176,15 @@ python validate_re_hallu.py --hallu_jsonl data/re_hallu/re_hallu_benchmark.jsonl
 python validate_re_hallu.py --import_human_review outputs/validation/human_review_filled.csv \
     --human_validator_name human --output_dir outputs/validation
 ```
+
+## Format normalisation (revision R2)
+
+An earlier public export let the *format* of a record reveal its class: clean rows stored empty argument roles while hallucinated rows stored filled roles, clean DDI rows showed `NON` relations that hallucinated rows never did, the overgeneration relation was always appended last, and 59 LLM-generated DDI context-induced relations stored the later mention first (no gold DDI relation does). All three cues are now removed at two levels:
+
+1. **Prompts.** `run_hallu_detection.py` renders relations only through `hallure_canon.canonical_relations`; `validate_re_hallu.py` compares gold and modified relations in the same canonical view; `generate_re_hallu.py` emits relations in that form.
+2. **Data.** `normalize_release.py` rewrites both files into one storage format (`data/MANIFEST.json` records what changed and the SHA-256 of both the previous export and the corrected files). DDI `NON` annotations are kept in the unified file, because they select overgeneration targets that the source sentence does not support, but are never shown to an evaluated model.
+
+`audit_leakage.py` reproduces the old shortcut under `legacy` (role rule: accuracy/F1 1.000; NON rule: accuracy 0.862, F1 0.914) and confirms its removal under `canonical` (both rules at the class prior). Reports are in `outputs/leakage_audit/`.
 
 ## Construction Statistics
 

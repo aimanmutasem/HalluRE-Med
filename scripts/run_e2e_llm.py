@@ -1025,12 +1025,15 @@ def run_condition(rows, backend, templates, args, input_mode: str):
             ddi_unordered.append(score_row(row, norm, strict=False,
                                            ddi_directional=False, **common))
 
-        gn = s_len.gold_n
+        # Diagnostic slices use STRICT scoring, like every RE number reported in
+        # the paper (Table VIII; Section III-C). Earlier versions used lenient
+        # scores here (Reviewer 3, R2 Comment 5).
+        gn = s_str.gold_n
         b = "0" if gn == 0 else "1" if gn == 1 else "2-4" if gn <= 4 else "5-9" if gn <= 9 else "10+"
-        strata[ds][f"gold_relations={b}"].append(s_len)
+        strata[ds][f"gold_relations={b}"].append(s_str)
         tl = len(row.get("text", "") or "")
         tb = "<500" if tl < 500 else "500-1499" if tl < 1500 else "1500+"
-        strata[ds][f"text_chars={tb}"].append(s_len)
+        strata[ds][f"text_chars={tb}"].append(s_str)
 
         if args.save_predictions:
             predictions.append({
@@ -1039,7 +1042,8 @@ def run_condition(rows, backend, templates, args, input_mode: str):
                 "raw_output": raw if args.save_raw else None,
                 "parsed_relations": norm.kept,
                 "dropped_predictions": [{"relation": d, "reason": r} for d, r in norm.dropped],
-                "parse_error": perr, "tp": s_len.tp, "fp": s_len.fp, "fn": s_len.fn,
+                "parse_error": perr, "tp": s_len.tp, "fp": s_len.fp, "fn": s_len.fn,  # lenient counts
+                "tp_strict": s_str.tp, "fp_strict": s_str.fp, "fn_strict": s_str.fn,
                 "gold_n": s_len.gold_n, "pred_n": s_len.pred_n,
                 "mapping_failures": s_len.mapping_failures})
 
@@ -1088,6 +1092,7 @@ def run_condition(rows, backend, templates, args, input_mode: str):
                       "the previous code sorted the pair. Both are reported.")}
     summary["diagnostics"] = {ds: {k: aggregate(v) for k, v in sorted(b.items())}
                               for ds, b in strata.items()}
+    summary["diagnostics"]["_scoring"] = "strict"
     return summary, predictions
 
 
