@@ -15,6 +15,9 @@ from dataclasses import dataclass, field
 from itertools import combinations
 from typing import Any, Dict, Iterator, List, Optional, Sequence, Set, Tuple
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from hallure_canon import canonical_relations, fill_missing_roles  # noqa: E402
+
 LOGGER = logging.getLogger("re_hallu")
 
 CATEGORIES = ["relation_hallucination", "incompleteness", "overgeneration", "context_induced"]
@@ -965,7 +968,14 @@ def build_context_prompt(row: Dict[str, Any], template: str, cfg: GenConfig,
 # =====================================================================
 
 def enrich(relations: Sequence[Dict[str, Any]], row: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Emit relations in the canonical form shared with the clean benchmark
+    (hallure_canon): conventional roles and a deterministic order, so the
+    position of an added relation (always appended last by
+    build_overgeneration) or a stored role cannot reveal how the row was
+    built. NON relations are kept only if the caller passed them in
+    (--keep_negative_relations)."""
     ns = LABEL_NAMESPACE.get(dataset_of(row), "RELATION_LABEL")
+    relations = canonical_relations(row, relations, drop_negative=False)
     out = []
     for i, rel in enumerate(relations):
         args = [{"role": a.get("role", ""), "entity_id": str(a.get("entity_id", ""))}
@@ -1087,6 +1097,12 @@ def run(args: argparse.Namespace) -> int:
     if args.max_rows:
         rows = rows[: args.max_rows]
     LOGGER.info("Loaded %d source rows.", len(rows))
+    # The released unified file stores empty argument roles; the structural
+    # validator below requires roles. Fill them by dataset convention (the
+    # same rule the detection renderer uses), leaving labels and NON intact.
+    n_filled = sum(fill_missing_roles(r) for r in rows)
+    if n_filled:
+        LOGGER.info("Filled %d empty argument roles by dataset convention.", n_filled)
     if not rows:
         LOGGER.error("No rows loaded.")
         return 1
@@ -1100,12 +1116,15 @@ def run(args: argparse.Namespace) -> int:
             sibling_index[r.get("parent_doc_id")].append(r)
 
     categories = [c.strip() for c in args.categories.split(",") if c.strip()]
+    # Per-category caps. The defaults reproduce the released benchmark exactly;
+    # a value <= 0 disables the cap and keeps every eligible candidate.
     targets = {
         "relation_hallucination": args.target_relation_hallucination,
         "incompleteness": args.target_incompleteness,
         "overgeneration": args.target_overgeneration,
         "context_induced": args.target_context_induced,
     }
+    targets = {k: (v if v is not None and v > 0 else None) for k, v in targets.items()}
 
     out_rows: List[Dict[str, Any]] = []
     stats: Dict[str, Dict[str, Any]] = {}
@@ -1470,10 +1489,14 @@ def build_argparser() -> argparse.ArgumentParser:
     p.add_argument("--datasets", type=str, default="")
     p.add_argument("--max_rows", type=int, default=None)
 
-    p.add_argument("--target_relation_hallucination", type=int, default=5281)
-    p.add_argument("--target_incompleteness", type=int, default=3087)
-    p.add_argument("--target_overgeneration", type=int, default=4815)
-    p.add_argument("--target_context_induced", type=int, default=4470)
+    p.add_argument("--target_relation_hallucination", type=int, default=5281,
+                   help="Cap on accepted relation_hallucination instances (default reproduces the released benchmark; <=0 = no cap).")
+    p.add_argument("--target_incompleteness", type=int, default=3087,
+                   help="Cap on accepted incompleteness instances (default reproduces the released benchmark; <=0 = no cap).")
+    p.add_argument("--target_overgeneration", type=int, default=4815,
+                   help="Cap on accepted overgeneration instances (default reproduces the released benchmark; <=0 = no cap).")
+    p.add_argument("--target_context_induced", type=int, default=4470,
+                   help="Cap on accepted context_induced instances (default reproduces the released benchmark; <=0 = no cap).")
     p.add_argument("--max_variants_per_row", type=int, default=4,
                    help="Cap on instances of one category from one source row.")
 
