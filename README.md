@@ -28,7 +28,6 @@ This repository releases **two benchmarks** and the **code used to build and eva
 | `run_hallu_detection.py` | Runs and scores hallucination-detection evaluation on the HalluRE-Med benchmark: binary detection (hallucinated / not-hallucinated / not sure) and four-way category classification, with abstention accounting and label-free calibration baselines (always-yes, always-no, random, stratified random). |
 | `hallure_canon.py` | Shared, class-agnostic view of a record's relations, used by every script that shows relations to a model or a person: DDI `NON` hidden, argument roles re-derived from the dataset convention, deterministic relation order. A clean row and a hallucinated row with the same relations render identically. |
 | `normalize_release.py` | Repairs the released data files so their storage format no longer differs by class (fills empty roles in the unified file; re-emits hallucinated rows in canonical role/order form) and writes `MANIFEST.json` with SHA-256 hashes. |
-| `audit_leakage.py` | Leakage audit for the detection track: renders the exact evaluation prompts and tests whether the class or category can be predicted from format/structure alone (single-cue rules, plus logistic-regression and gradient-boosting probes with source-grouped 5-fold CV). |
 | `validate_re_hallu.py` | Independent semantic validation of the constructed benchmark itself: blind category judgment, semantic-validity and category-agreement metrics, human-review import/export, and inter-validator agreement (Cohen's κ). |
 
 The four pipeline scripts (and `hallure_canon.py`) are standalone CLIs with a built-in `--self_test` mode that runs on synthetic data (no GPU, no model, no external files needed) to sanity-check the code path.
@@ -40,7 +39,6 @@ The four pipeline scripts (and `hallure_canon.py`) are standalone CLIs with a bu
 Core (no GPU needed for scoring-only workflows, e.g. `--backend echo` or `--self_test`):
 ```bash
 pip install numpy
-pip install scikit-learn   # only for audit_leakage.py
 ```
 
 For running models locally with vLLM (used by all four scripts as the default `--backend vllm`):
@@ -134,16 +132,6 @@ python run_hallu_detection.py \
 `--task {binary, type, both}`; `--prompt_variant {neutral, priority}` (the `priority` variant reproduces the historical hard-coded label-priority prompt as an ablation); `--without_text` runs the without-context condition.
 
 **Per-category caps.** `generate_re_hallu.py` caps each category at a target (`--target_relation_hallucination 5281`, `--target_incompleteness 3087`, `--target_overgeneration 4815`, `--target_context_induced 4470`). Instances are chosen by seeded round-robin over eligible source rows, so every row contributes one instance before any contributes a second. These defaults reproduce the released benchmark exactly (e.g., 4,815 of the 4,902 rows eligible for overgeneration). Set a target to `0` to keep every eligible candidate instead.
-
-### 4b. Audit the detection inputs for format leakage
-```bash
-python audit_leakage.py \
-    --unified_jsonl data/unified_RE_benchmark.jsonl \
-    --hallu_jsonl   data/re_hallu/re_hallu_benchmark.jsonl \
-    --out_dir       outputs/leakage_audit \
-    --render_modes  legacy,canonical
-```
-`canonical` is what `run_hallu_detection.py` sends (it has no other rendering path); `legacy` is a reproduction of the pre-revision prompts that exists only inside `audit_leakage.py`. Requires `scikit-learn` for the classifier probes; the single-cue rules run without it.
 
 ### 5. Independently validate the constructed benchmark
 ```bash
