@@ -182,7 +182,7 @@ def fill_missing_roles(record: Dict[str, Any]) -> int:
 
 def is_canonical_order(record: Dict[str, Any]) -> bool:
     """True when the stored relation list (NON excluded) is already in
-    canonical order -- used by the leakage audit."""
+    canonical order (used by normalize_release.py to report format statistics)."""
     neg = negative_labels(record)
     stored = [r for r in (record.get("relations") or []) if r.get("label") not in neg]
     order, types = entity_order(record), entity_types(record)
