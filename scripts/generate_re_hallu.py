@@ -1116,7 +1116,7 @@ def run(args: argparse.Namespace) -> int:
             sibling_index[r.get("parent_doc_id")].append(r)
 
     categories = [c.strip() for c in args.categories.split(",") if c.strip()]
-    # Per-category caps. The defaults reproduce the released benchmark exactly;
+    # Per-category caps. The defaults equal the released per-category counts;
     # a value <= 0 disables the cap and keeps every eligible candidate.
     targets = {
         "relation_hallucination": args.target_relation_hallucination,
@@ -1490,13 +1490,13 @@ def build_argparser() -> argparse.ArgumentParser:
     p.add_argument("--max_rows", type=int, default=None)
 
     p.add_argument("--target_relation_hallucination", type=int, default=5281,
-                   help="Cap on accepted relation_hallucination instances (default reproduces the released benchmark; <=0 = no cap).")
+                   help="Cap on accepted relation_hallucination instances (default equals the released count; <=0 = no cap).")
     p.add_argument("--target_incompleteness", type=int, default=3087,
-                   help="Cap on accepted incompleteness instances (default reproduces the released benchmark; <=0 = no cap).")
+                   help="Cap on accepted incompleteness instances (default equals the released count; <=0 = no cap).")
     p.add_argument("--target_overgeneration", type=int, default=4815,
-                   help="Cap on accepted overgeneration instances (default reproduces the released benchmark; <=0 = no cap).")
+                   help="Cap on accepted overgeneration instances (default equals the released count; <=0 = no cap).")
     p.add_argument("--target_context_induced", type=int, default=4470,
-                   help="Cap on accepted context_induced instances (default reproduces the released benchmark; <=0 = no cap).")
+                   help="Cap on accepted context_induced instances (default equals the released count; <=0 = no cap).")
     p.add_argument("--max_variants_per_row", type=int, default=4,
                    help="Cap on instances of one category from one source row.")
 
