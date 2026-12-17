@@ -131,7 +131,7 @@ python run_hallu_detection.py \
 ```
 `--task {binary, type, both}`; `--prompt_variant {neutral, priority}` (the `priority` variant reproduces the historical hard-coded label-priority prompt as an ablation); `--without_text` runs the without-context condition.
 
-**Per-category caps.** `generate_re_hallu.py` caps each category at a target (`--target_relation_hallucination 5281`, `--target_incompleteness 3087`, `--target_overgeneration 4815`, `--target_context_induced 4470`). Instances are chosen by seeded round-robin over eligible source rows, so every row contributes one instance before any contributes a second. These defaults reproduce the released benchmark exactly (e.g., 4,815 of the 4,902 rows eligible for overgeneration). Set a target to `0` to keep every eligible candidate instead.
+**Per-category caps.** `generate_re_hallu.py` caps each category at a target (`--target_relation_hallucination 5281`, `--target_incompleteness 3087`, `--target_overgeneration 4815`, `--target_context_induced 4470`). Instances are chosen by seeded round-robin over eligible source rows, so every row contributes one instance before any contributes a second. These defaults equal the released per-category counts (e.g., 4,815 of the 4,902 rows eligible for overgeneration). Set a target to `0` to keep every eligible candidate instead.
 
 ### 5. Independently validate the constructed benchmark
 ```bash
