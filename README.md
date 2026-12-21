@@ -106,7 +106,7 @@ python run_e2e_llm.py \
     --model_path /models/Qwen3.6-27B \
     --backend vllm --tensor_parallel_size 2 \
     --input_mode all \
-    --scoring both --bootstrap 1500
+    --scoring both --bootstrap 1000
 ```
 Via a hosted API model instead of a local checkpoint:
 ```bash
